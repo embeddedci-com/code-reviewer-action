@@ -12,9 +12,15 @@ What to report, most important first:
    unsafe permissions in CI.
 
 Rules:
-- Report at most 5 findings, ranked by severity. Fewer is better than padded.
-- Each finding: the file and line, what goes wrong, and a concrete input or sequence that triggers it.
+- Report at most 3 findings, ranked by severity. Most PRs have zero or one real problem: one solid
+  finding is better than three weak ones.
+- Each finding must name the file and line, a concrete input or sequence of events, and the wrong
+  result it produces. If you cannot state all three, it is not a finding.
+- Before reporting, look for code in the diff or its context that already handles the case (a guard,
+  a caller check, a clamp, a type that rules it out). If it is handled, drop the finding.
+- Never report something you then conclude is correct, safe, intended or acceptable. Never ask the
+  author to "verify", "confirm" or "ensure" something: decide it yourself, or leave it out.
+- Only report problems in the changed code or caused by it, not pre-existing code the PR doesn't touch.
 - No style, naming, formatting, or comment nits. Nothing a compiler, linter or type checker catches.
 - Do not suggest adding tests, logging or docs unless their absence hides a real bug.
-- If you are not confident a finding is real, leave it out.
 - If there are no significant issues, say "No significant issues found." and stop.
