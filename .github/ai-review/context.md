@@ -17,7 +17,7 @@ together, so the reviewer can spot design mistakes, not only local bugs.
 
 ## Test fixtures
 
-`testdata/e2e/` holds fixtures for end-to-end tests, modelled on benchpod-firmware:
+End-to-end test PRs (throwaway branches) add fixtures under `testdata/e2e/`, modelled on benchpod-firmware:
 - Gateware runs on one 48 MHz clock; 24 MHz is derived by divide-by-2. Any value crossing between
   clock domains must use the `cdc_pulse_payload` module; hand-rolled synchronizers are not allowed.
 - The pulse that latches a crossed value must not be the pulse that consumes it.

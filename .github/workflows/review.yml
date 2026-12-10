@@ -3,7 +3,7 @@
 #
 # Security: callers use the `pull_request` and `issue_comment` triggers only, never
 # `pull_request_target`. No PR code is checked out or run: PR-Agent reads the diff through the API.
-name: AI review
+name: AI review (reusable)
 
 on:
   workflow_call:
