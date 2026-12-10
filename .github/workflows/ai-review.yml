@@ -1,18 +1,26 @@
-# Dogfooding: this repository's own PRs are reviewed by the workflow in this commit.
+# Throwaway test caller (test/e2e-limits branch only): too-large note, bad key, no key.
 name: AI review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-  issue_comment:
-    types: [created]
 permissions:
   contents: read
   pull-requests: write
   issues: write
 jobs:
-  review:
+  too-large:
     uses: ./.github/workflows/review.yml
     with:
-      # Rules and scripts from the PR branch (same repo only: fork PRs are skipped by the gate).
-      action_ref: ${{ github.head_ref || 'main' }}
+      action_ref: ${{ github.head_ref }}
+      max_diff_lines: 20
     secrets: inherit
+  bad-key:
+    uses: ./.github/workflows/review.yml
+    with:
+      action_ref: ${{ github.head_ref }}
+    secrets:
+      OPENROUTER_API_KEY: placeholder-not-a-real-key
+  no-key:
+    uses: ./.github/workflows/review.yml
+    with:
+      action_ref: ${{ github.head_ref }}
