@@ -1,0 +1,232 @@
+# AI pull-request review, called from each repository's .github/workflows/ai-review.yml.
+# See README.md for the caller snippet. Reviews are advisory: this never blocks a merge.
+#
+# Security: callers use the `pull_request` and `issue_comment` triggers only, never
+# `pull_request_target`. No PR code is checked out or run: PR-Agent reads the diff through the API.
+name: AI review
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        description: "Review profile(s): auto, generic, or a comma list of firmware, gateware, go, python"
+        type: string
+        default: auto
+      # Models: OpenRouter slugs, checked on openrouter.ai/api/v1/models on 2026-12-10.
+      # Never a Claude model, never the auto router or a ~latest alias (the gate refuses them).
+      standard_model:
+        description: "OpenRouter model for the standard tier"
+        type: string
+        default: deepseek/deepseek-v4.1-flash # DeepSeek V4.1 Flash, $0.12/$0.48 per M tokens
+      standard_fallback_model:
+        description: "Fallback when the standard model fails"
+        type: string
+        default: google/gemini-3.8-flash # Gemini 3.8 Flash, $0.825/$4.125 per M tokens
+      deep_model:
+        description: "OpenRouter model for the deep tier"
+        type: string
+        default: openai/gpt-6.2-sol # GPT-6.2 Sol, $2/$10 per M tokens
+      deep_fallback_model:
+        description: "Fallback when the deep model fails"
+        type: string
+        default: google/gemini-4-neon # Gemini 4 Neon, $3/$15 per M tokens
+      max_diff_lines:
+        description: "Standard tier: above this many changed lines (ignored files excluded), post a note instead"
+        type: number
+        default: 3000
+      extra_ignore_globs:
+        description: "More globs to keep away from the model, one per line"
+        type: string
+        default: ""
+      context_files:
+        description: "Repository context files (JSON list, read from the default branch only)"
+        type: string
+        default: '[".github/ai-review/*.md", ["ARCHITECTURE.md", "docs/ARCHITECTURE.md"], "AGENTS.md"]'
+      review_bot_prs:
+        description: "Also review PRs opened by bots"
+        type: boolean
+        default: false
+      action_ref:
+        description: "Ref of code-reviewer-action to load rules and scripts from (testing only)"
+        type: string
+        default: v1
+    secrets:
+      OPENROUTER_API_KEY:
+        required: false
+
+permissions: {}
+
+env:
+  # PR-Agent v0.51.0 CLI image (pragent/pr-agent:0.51.0), pinned by digest. Not the project's
+  # GitHub Action: that one pulls the rolling :github_action image even at a tagged release.
+  PR_AGENT_IMAGE: pragent/pr-agent@sha256:efc0620032694a336ab3d66720fed59507f5098c0a403244e200b1d976538007
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.gate.outputs.action }}
+      tier: ${{ steps.gate.outputs.tier }}
+      model: ${{ steps.gate.outputs.model }}
+      fallback_model: ${{ steps.gate.outputs.fallback_model }}
+      max_tokens: ${{ steps.gate.outputs.max_tokens }}
+      profiles: ${{ steps.gate.outputs.profiles }}
+      pr_number: ${{ steps.gate.outputs.pr_number }}
+      changed_lines: ${{ steps.gate.outputs.changed_lines }}
+    steps:
+      - name: Load rules and scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: embeddedci-com/code-reviewer-action
+          ref: ${{ inputs.action_ref }}
+          path: .ai-review
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            config
+      - name: Decide
+        id: gate
+        run: python3 .ai-review/scripts/gate.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PROFILE: ${{ inputs.profile }}
+          STANDARD_MODEL: ${{ inputs.standard_model }}
+          STANDARD_FALLBACK: ${{ inputs.standard_fallback_model }}
+          DEEP_MODEL: ${{ inputs.deep_model }}
+          DEEP_FALLBACK: ${{ inputs.deep_fallback_model }}
+          STANDARD_MAX_TOKENS: "100000"
+          DEEP_MAX_TOKENS: "200000"
+          MAX_DIFF_LINES: ${{ inputs.max_diff_lines }}
+          EXTRA_IGNORE_GLOBS: ${{ inputs.extra_ignore_globs }}
+          REVIEW_BOT_PRS: ${{ inputs.review_bot_prs }}
+          IGNORE_FILE: .ai-review/config/ignore-globs.txt
+
+  review:
+    needs: gate
+    if: needs.gate.outputs.action == 'review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    # One review per PR and tier at a time; a new push cancels the running review of the same tier.
+    concurrency:
+      group: ai-review-${{ github.repository }}-${{ needs.gate.outputs.pr_number }}-${{ needs.gate.outputs.tier }}
+      cancel-in-progress: true
+    steps:
+      - name: Load rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: embeddedci-com/code-reviewer-action
+          ref: ${{ inputs.action_ref }}
+          path: .ai-review
+          persist-credentials: false
+          sparse-checkout: |
+            rules
+            config
+      - name: Run PR-Agent review
+        env:
+          TIER: ${{ needs.gate.outputs.tier }}
+          PROFILES: ${{ needs.gate.outputs.profiles }}
+          PR_URL: ${{ github.server_url }}/${{ github.repository }}/pull/${{ needs.gate.outputs.pr_number }}
+          EXTRA_IGNORE_GLOBS: ${{ inputs.extra_ignore_globs }}
+          # PR-Agent settings (Dynaconf: SECTION__KEY).
+          GITHUB__USER_TOKEN: ${{ github.token }}
+          GITHUB__DEPLOYMENT_TYPE: user
+          OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CONFIG__GIT_PROVIDER: github
+          CONFIG__MODEL: openrouter/${{ needs.gate.outputs.model }}
+          CONFIG__FALLBACK_MODELS: '["openrouter/${{ needs.gate.outputs.fallback_model }}"]'
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: ${{ needs.gate.outputs.max_tokens }}
+          CONFIG__PUBLISH_OUTPUT_PROGRESS: "false"
+          # Repos cannot override settings (model, keys) through .pr_agent.toml; repo-specific notes
+          # go in the context files instead, which PR-Agent reads from the default branch only.
+          CONFIG__USE_REPO_SETTINGS_FILE: "false"
+          CONFIG__USE_GLOBAL_SETTINGS_FILE: "false"
+          CONFIG__REPO_CONTEXT_FILES: ${{ inputs.context_files }}
+          CONFIG__REPO_CONTEXT_FROM_DEFAULT_BRANCH: "true"
+          PR_REVIEWER__NUM_MAX_FINDINGS: "5"
+          PR_REVIEWER__PERSISTENT_COMMENT: "true"
+          PR_REVIEWER__REQUIRE_TICKET_ANALYSIS_REVIEW: "false"
+          PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
+          PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
+        run: |
+          set -euo pipefail
+          rules=.ai-review/rules
+
+          # Instructions: global rules, then each profile's rules, then the deep-tier additions.
+          {
+            cat "$rules/global.md"
+            for p in ${PROFILES//,/ }; do printf '\n'; cat "$rules/$p.md"; done
+            if [ "$TIER" = deep ]; then printf '\n'; cat "$rules/deep.md"; fi
+          } > "$RUNNER_TEMP/instructions.md"
+          PR_REVIEWER__EXTRA_INSTRUCTIONS="$(cat "$RUNNER_TEMP/instructions.md")"
+          export PR_REVIEWER__EXTRA_INSTRUCTIONS
+
+          # Ignore list as a JSON list (shared with the gate).
+          IGNORE__GLOB="$( { grep -v '^\s*#' .ai-review/config/ignore-globs.txt; printf '%s\n' "$EXTRA_IGNORE_GLOBS"; } \
+            | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' | jq -R . | jq -cs . )"
+          export IGNORE__GLOB
+
+          # Deep tier: more surrounding code and more repository context.
+          if [ "$TIER" = deep ]; then
+            export CONFIG__PATCH_EXTRA_LINES_BEFORE=15 CONFIG__PATCH_EXTRA_LINES_AFTER=8 CONFIG__REPO_CONTEXT_MAX_LINES=1200
+          else
+            export CONFIG__REPO_CONTEXT_MAX_LINES=400
+          fi
+
+          echo "Tier: $TIER  model: $CONFIG__MODEL  profiles: ${PROFILES:-generic}"
+          vars=(GITHUB__USER_TOKEN GITHUB__DEPLOYMENT_TYPE OPENROUTER__KEY IGNORE__GLOB)
+          while IFS= read -r v; do vars+=("$v"); done < <(env | grep -oE '^(CONFIG|PR_REVIEWER)__[A-Z_]+' | sort -u)
+          args=(); for v in "${vars[@]}"; do args+=(-e "$v"); done
+
+          status=0
+          docker run --rm "${args[@]}" "$PR_AGENT_IMAGE" --pr_url="$PR_URL" review 2>&1 \
+            | tee "$RUNNER_TEMP/pr-agent.log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            if grep -qE '"code": ?40[12]\b|AuthenticationError' "$RUNNER_TEMP/pr-agent.log"; then
+              echo "::warning title=AI review skipped::OpenRouter rejected the key or has no credit (401/402); no review posted"
+              exit 0
+            fi
+            echo "::error title=AI review failed::PR-Agent exited with $status; see the log above"
+            exit "$status"
+          fi
+
+  note:
+    needs: gate
+    if: needs.gate.outputs.action == 'note'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: ai-review-${{ github.repository }}-${{ needs.gate.outputs.pr_number }}-note
+      cancel-in-progress: true
+    steps:
+      - name: Post or update the too-large note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.gate.outputs.pr_number }}
+          LINES: ${{ needs.gate.outputs.changed_lines }}
+          MAX: ${{ inputs.max_diff_lines }}
+        run: |
+          set -euo pipefail
+          marker='<!-- ai-review:too-large -->'
+          body="$marker
+          **AI review skipped:** this PR changes $LINES lines (after ignored files), over the standard-tier limit of $MAX.
+          Add the \`deep-review\` label or comment \`/deep-review\` for a deep review."
+          id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$body" > /dev/null
+          fi

@@ -1,0 +1,78 @@
+# Files never sent to the review model, and not counted toward max_diff_lines.
+# One glob per line. '*' also matches '/', so '*.kicad_pcb' matches at any depth.
+# Keep patterns free of '**/': the gate and PR-Agent must agree on what they match.
+
+# KiCad and fabrication outputs
+*.kicad_pcb
+*.kicad_sch
+*.kicad_pro
+*.kicad_prl
+*.kicad_sym
+*.kicad_mod
+*.kicad_dru
+*fp-lib-table
+*sym-lib-table
+*.gbr
+*.gbrjob
+*.gtl
+*.gbl
+*.gto
+*.gbo
+*.gts
+*.gbs
+*.gtp
+*.gbp
+*.gko
+*.gm1
+*.g[1-9]
+*.drl
+*.xln
+*.step
+*.stp
+*.wrl
+*.pos
+*.ipc
+
+# Binaries and build outputs
+*.bin
+*.hex
+*.elf
+*.bit
+*.uf2
+*.dfu
+*.map
+*.asc
+*.json.gz
+
+# Lockfiles
+*package-lock.json
+*yarn.lock
+*pnpm-lock.yaml
+*uv.lock
+*poetry.lock
+*Pipfile.lock
+*go.sum
+*Cargo.lock
+*Gemfile.lock
+
+# Vendored code (HAL, CMSIS, third-party libraries)
+vendor/*
+*/vendor/*
+third_party/*
+*/third_party/*
+*ThirdParty/*
+*/lib/stm32cube/*
+*Drivers/CMSIS/*
+*Drivers/STM32*_HAL_Driver/*
+node_modules/*
+
+# Generated code
+*_pb2.py
+*_pb2.pyi
+*.pb.go
+*.pb.c
+*.pb.h
+*_generated.*
+*.gen.go
+*.min.js
+*.min.css
