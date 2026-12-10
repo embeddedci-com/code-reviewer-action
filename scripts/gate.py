@@ -210,6 +210,7 @@ def check_openrouter_key(key: str) -> None:
         raise Skip(f"WARNING: OpenRouter key check returned HTTP {status}; skipping this review")
     info = (data or {}).get("data") or {}
     remaining = info.get("limit_remaining")
+    print(f"OpenRouter key: usage ${info.get('usage')}, limit ${info.get('limit')}, remaining ${remaining}")
     if remaining is not None and remaining <= 0:
         raise Skip("WARNING: OpenRouter key has no credit left this month (limit reached)")
 
