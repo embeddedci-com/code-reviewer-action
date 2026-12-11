@@ -142,6 +142,10 @@ jobs:
           # PR-Agent settings (Dynaconf: SECTION__KEY).
           GITHUB__USER_TOKEN: ${{ github.token }}
           GITHUB__DEPLOYMENT_TYPE: user
+          # The workflow token cannot call GET /user, so name the login PR-Agent posts as. Without it,
+          # every push after the first adds a new "Standalone PR Review" comment instead of updating
+          # the review.
+          GITHUB__AGENT_LOGIN: "github-actions[bot]"
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CONFIG__GIT_PROVIDER: github
           CONFIG__MODEL: openrouter/${{ needs.gate.outputs.model }}
@@ -189,7 +193,7 @@ jobs:
           fi
 
           echo "Tier: $TIER  model: $CONFIG__MODEL  profiles: ${PROFILES:-generic}"
-          vars=(GITHUB__USER_TOKEN GITHUB__DEPLOYMENT_TYPE OPENROUTER__KEY OPENROUTER__REASONING_EFFORT OPENROUTER__MAX_TOKENS IGNORE__GLOB)
+          vars=(GITHUB__USER_TOKEN GITHUB__DEPLOYMENT_TYPE GITHUB__AGENT_LOGIN OPENROUTER__KEY OPENROUTER__REASONING_EFFORT OPENROUTER__MAX_TOKENS IGNORE__GLOB)
           while IFS= read -r v; do vars+=("$v"); done < <(env | grep -oE '^(CONFIG|PR_REVIEWER)__[A-Z_]+' | sort -u)
           args=(); for v in "${vars[@]}"; do args+=(-e "$v"); done
 

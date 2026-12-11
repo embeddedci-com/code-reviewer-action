@@ -24,7 +24,9 @@ permissions:
 jobs:
   review:
     uses: embeddedci-com/code-reviewer-action/.github/workflows/review.yml@v1
-    secrets: inherit
+    secrets:
+      # Only the review key, not every repository secret.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 ```
 
 The repository needs the `OPENROUTER_API_KEY` secret (an organization secret works). Create a
@@ -47,7 +49,8 @@ skipped on purpose.
 
 Comment commands are honored only from users whose `author_association` is OWNER, MEMBER or
 COLLABORATOR. PR code is never checked out or run: PR-Agent reads the diff through the API.
-Each push updates the same review comment instead of adding a new one.
+Each push updates the same review comment instead of adding a new one (the workflow names its
+login, `github-actions[bot]`, so PR-Agent can find its comment).
 
 | Tier | Model | Fallback |
 |---|---|---|
