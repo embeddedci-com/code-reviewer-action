@@ -51,8 +51,8 @@ Each push updates the same review comment instead of adding a new one.
 
 | Tier | Model | Fallback |
 |---|---|---|
-| standard | `deepseek/deepseek-v4.1-flash` | `google/gemini-3.8-flash` |
-| deep | `openai/gpt-6.2-sol` | `google/gemini-4-neon` |
+| standard | `openai/gpt-6-luna` | `z-ai/glm-5.3-flash` |
+| deep | `openai/gpt-6.2-sol` | `openai/gpt-6-luna` |
 
 The deep tier also sends more surrounding code and more repository context, and asks the model to
 trace effects outside the diff.
@@ -62,7 +62,7 @@ trace effects outside the diff.
 The model's instructions are built from three layers:
 
 1. [`rules/global.md`](rules/global.md): real bugs, architectural mistakes, concurrency and
-   security; at most 5 findings; no style nits.
+   security; at most 3 findings, each with a concrete trigger; no hedged findings or style nits.
 2. Profile rules, picked from the changed file types (`profile: auto`) or set by the caller:
    [`firmware`](rules/firmware.md) (`.c/.h`), [`gateware`](rules/gateware.md) (`.v/.sv`),
    [`go`](rules/go.md), [`python`](rules/python.md). Mixed PRs get each matching profile.

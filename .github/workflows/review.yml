@@ -13,15 +13,18 @@ on:
         type: string
         default: auto
       # Models: OpenRouter slugs, checked on openrouter.ai/api/v1/models on 2026-12-10.
+      # Chosen by a judged comparison on 33 PRs (code-reviewer evals/phase4-2026-12-10). DeepSeek
+      # V4.1 Flash and Gemini 3.8 Flash were dropped: with thinking on, half their reviews ran out of
+      # output while thinking and returned nothing.
       # Never a Claude model, never the auto router or a ~latest alias (the gate refuses them).
       standard_model:
         description: "OpenRouter model for the standard tier"
         type: string
-        default: deepseek/deepseek-v4.1-flash # DeepSeek V4.1 Flash, $0.12/$0.48 per M tokens
+        default: openai/gpt-6-luna # GPT-6 Luna, $0.10/$0.50 per M tokens
       standard_fallback_model:
         description: "Fallback when the standard model fails"
         type: string
-        default: google/gemini-3.8-flash # Gemini 3.8 Flash, $0.825/$4.125 per M tokens
+        default: z-ai/glm-5.3-flash # GLM-5.3 Flash, $0.105/$0.34 per M tokens
       deep_model:
         description: "OpenRouter model for the deep tier"
         type: string
@@ -29,7 +32,7 @@ on:
       deep_fallback_model:
         description: "Fallback when the deep model fails"
         type: string
-        default: google/gemini-4-neon # Gemini 4 Neon, $3/$15 per M tokens
+        default: openai/gpt-6-luna # GPT-6 Luna, $0.10/$0.50 per M tokens
       max_diff_lines:
         description: "Standard tier: above this many changed lines (ignored files excluded), post a note instead"
         type: number
@@ -144,6 +147,10 @@ jobs:
           CONFIG__MODEL: openrouter/${{ needs.gate.outputs.model }}
           CONFIG__FALLBACK_MODELS: '["openrouter/${{ needs.gate.outputs.fallback_model }}"]'
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: ${{ needs.gate.outputs.max_tokens }}
+          # PR-Agent sends no reasoning setting for models LiteLLM doesn't know, so set it here:
+          # without it a reasoning model may think until it runs out of output and return nothing.
+          OPENROUTER__REASONING_EFFORT: medium
+          OPENROUTER__MAX_TOKENS: "32000"
           CONFIG__PUBLISH_OUTPUT_PROGRESS: "false"
           # Repos cannot override settings (model, keys) through .pr_agent.toml; repo-specific notes
           # go in the context files instead, which PR-Agent reads from the default branch only.
@@ -151,7 +158,7 @@ jobs:
           CONFIG__USE_GLOBAL_SETTINGS_FILE: "false"
           CONFIG__REPO_CONTEXT_FILES: ${{ inputs.context_files }}
           CONFIG__REPO_CONTEXT_FROM_DEFAULT_BRANCH: "true"
-          PR_REVIEWER__NUM_MAX_FINDINGS: "5"
+          PR_REVIEWER__NUM_MAX_FINDINGS: "3"
           PR_REVIEWER__PERSISTENT_COMMENT: "true"
           PR_REVIEWER__REQUIRE_TICKET_ANALYSIS_REVIEW: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
@@ -182,7 +189,7 @@ jobs:
           fi
 
           echo "Tier: $TIER  model: $CONFIG__MODEL  profiles: ${PROFILES:-generic}"
-          vars=(GITHUB__USER_TOKEN GITHUB__DEPLOYMENT_TYPE OPENROUTER__KEY IGNORE__GLOB)
+          vars=(GITHUB__USER_TOKEN GITHUB__DEPLOYMENT_TYPE OPENROUTER__KEY OPENROUTER__REASONING_EFFORT OPENROUTER__MAX_TOKENS IGNORE__GLOB)
           while IFS= read -r v; do vars+=("$v"); done < <(env | grep -oE '^(CONFIG|PR_REVIEWER)__[A-Z_]+' | sort -u)
           args=(); for v in "${vars[@]}"; do args+=(-e "$v"); done
 
