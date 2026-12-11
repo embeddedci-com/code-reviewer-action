@@ -24,7 +24,9 @@ permissions:
 jobs:
   review:
     uses: embeddedci-com/code-reviewer-action/.github/workflows/review.yml@v1
-    secrets: inherit
+    secrets:
+      # Only the review key, not every repository secret.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 ```
 
 The repository needs the `OPENROUTER_API_KEY` secret (an organization secret works). Create a
