@@ -164,6 +164,8 @@ jobs:
           CONFIG__REPO_CONTEXT_FROM_DEFAULT_BRANCH: "true"
           PR_REVIEWER__NUM_MAX_FINDINGS: "3"
           PR_REVIEWER__PERSISTENT_COMMENT: "true"
+          # Edits send no email, but the "Persistent review updated" note is a new comment that does.
+          PR_REVIEWER__FINAL_UPDATE_MESSAGE: "false"
           PR_REVIEWER__REQUIRE_TICKET_ANALYSIS_REVIEW: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"

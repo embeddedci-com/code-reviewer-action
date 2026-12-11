@@ -50,7 +50,8 @@ skipped on purpose.
 Comment commands are honored only from users whose `author_association` is OWNER, MEMBER or
 COLLABORATOR. PR code is never checked out or run: PR-Agent reads the diff through the API.
 Each push updates the same review comment instead of adding a new one (the workflow names its
-login, `github-actions[bot]`, so PR-Agent can find its comment).
+login, `github-actions[bot]`, so PR-Agent can find its comment). It posts no "review updated"
+note either, so a PR sends one notification email for its review, not one per push.
 
 | Tier | Model | Fallback |
 |---|---|---|
